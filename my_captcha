@@ -1,0 +1,113 @@
+# captcha
+
+import os
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+import random, string
+
+WIDTH, HEIGHT = 320, 140
+
+FONTS = [
+    "C:\\Windows\\Fonts\\arial.ttf",
+    "C:\\Windows\\Fonts\\times.ttf",
+    "C:\\Windows\\Fonts\\calibri.ttf",
+    "C:\\Windows\\Fonts\\comic.ttf",
+]
+
+# 허용 문자: 대문자 + 숫자 + !@#
+CHARS = string.ascii_uppercase + string.digits + "!@#"
+
+BG_COLOR_RANGE = (220, 240)
+
+def random_color(min_val=0, max_val=255):
+    return tuple(random.randint(min_val, max_val) for _ in range(3))
+
+def random_text(length=6):
+    return ''.join(random.choice(CHARS) for _ in range(length))
+
+def create_captcha(text):
+    bg_gray = random.randint(*BG_COLOR_RANGE)
+    image = Image.new("RGB", (WIDTH, HEIGHT), (bg_gray, bg_gray, bg_gray))
+    draw = ImageDraw.Draw(image)
+
+    x_positions = []
+    current_x = 10  
+    max_y_pos = 0
+    char_images = []
+
+    for ch in text:
+        font_size = random.randint(35, 50)
+        font_path = random.choice(FONTS)
+        font = ImageFont.truetype(font_path, font_size)
+        thickness = random.randint(1,2)
+        angle = random.uniform(-15, 15)
+
+        # 컬러 텍스트
+        fg_color = random_color(0, 150)
+
+        char_img = Image.new("RGBA", (font_size*3, font_size*3), (0,0,0,0))
+        ld = ImageDraw.Draw(char_img)
+        pos = (font_size, font_size)
+
+        for t in range(thickness):
+            offset = t - thickness//2
+            ld.text((pos[0]+offset, pos[1]), ch, font=font, fill=fg_color+(255,))
+            ld.text((pos[0], pos[1]+offset), ch, font=font, fill=fg_color+(255,))
+
+        char_img = char_img.rotate(angle, resample=Image.BICUBIC, expand=1)
+        bbox = char_img.getbbox()
+        cropped_char_img = char_img.crop(bbox)
+        char_images.append(cropped_char_img)
+
+    for i, char_img in enumerate(char_images):
+        w, h = char_img.size
+        if i == 0:
+            x_positions.append(current_x)
+        else:
+            prev_w = char_images[i-1].size[0]
+            max_overlap = int(prev_w * 0.3)
+            min_distance = prev_w - max_overlap
+            current_x = x_positions[-1] + min_distance
+            if current_x + w > WIDTH - 10:
+                current_x = WIDTH - 10 - w
+            x_positions.append(current_x)
+        max_y_pos = max(max_y_pos, h)
+
+    y_base = (HEIGHT - max_y_pos) // 2
+
+    for i, char_img in enumerate(char_images):
+        x = x_positions[i]
+        y = y_base + random.randint(-5, 5)
+        image.paste(char_img, (x, y), char_img)
+
+    noise_draw = ImageDraw.Draw(image)
+    # 점 노이즈
+    for _ in range(random.randint(300, 500)):
+        x = random.randint(0, WIDTH-1)
+        y = random.randint(0, HEIGHT-1)
+        c_val = random.randint(100, 200)
+        noise_draw.point((x, y), fill=(c_val, c_val, c_val))
+
+    # 선 노이즈
+    for _ in range(random.randint(2, 5)):
+        x1 = random.randint(0, WIDTH//3)
+        y1 = random.randint(0, HEIGHT)
+        x2 = random.randint(WIDTH//2, WIDTH)
+        y2 = random.randint(0, HEIGHT)
+        line_width = random.randint(1, 3)
+        line_color = random_color(50, 150)
+        noise_draw.line((x1, y1, x2, y2), fill=line_color, width=line_width)
+
+    image = image.filter(ImageFilter.GaussianBlur(0.4))
+    return image
+
+if __name__ == "__main__":
+    output_dir = r"C:\captchas"
+    os.makedirs(output_dir, exist_ok=True)
+
+    for i in range(5000):
+        text = random_text()
+        captcha_img = create_captcha(text)
+        filename = f"{text}_{i}.png"
+        filepath = os.path.join(output_dir, filename)
+        captcha_img.save(filepath)
+        print(f"저장됨: {filepath}")
